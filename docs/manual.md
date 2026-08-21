@@ -30,6 +30,66 @@ cd /path/to/kernel-security-lab
 export PATH="$PWD/bin:$PATH"
 ```
 
+### 1.1 在任意目录使用 lab
+
+执行上述命令时，`$PWD` 会立即展开为当前仓库的绝对路径，因此之后切换目录，Shell
+仍然能够找到 `lab`。但是 PATH 只解决“在哪里找到可执行文件”；KSL 默认仍会从当前
+目录向上查找包含 `VERSION` 的项目根目录。在仓库以外执行时，还应设置 `KSL_ROOT`：
+
+```bash
+export KSL_ROOT=/home/patzilla9527/kernel-security-lab
+export PATH="$KSL_ROOT/bin:$PATH"
+```
+
+之后可在任意目录调用：
+
+```bash
+cd /tmp
+lab version
+lab workspace list
+lab build status --workspace linux-6.6
+lab emulate --workspace linux-6.6 --no-network
+```
+
+验证当前配置：
+
+```bash
+command -v lab
+printf '%s\n' "$KSL_ROOT"
+lab workspace current
+```
+
+如需长期生效，可将以下内容加入 `~/.bashrc`，再执行 `source ~/.bashrc`：
+
+```bash
+export KSL_ROOT=/home/patzilla9527/kernel-security-lab
+export PATH="$KSL_ROOT/bin:$PATH"
+```
+
+workspace 的源码、输出目录和 rootfs 通常在 profile 中保存为绝对路径，因此不受当前
+目录影响。命令行中的 `$PWD` 则始终表示执行命令时所在的目录。例如在 `/tmp` 中使用
+`--share "$PWD/poc-share"` 会共享 `/tmp/poc-share`，不是 KSL 项目中的目录。跨目录
+使用时建议明确引用：
+
+```bash
+lab emulate \
+  --workspace linux-6.6 \
+  --share "$KSL_ROOT/poc-share" \
+  --no-network \
+  --apply
+```
+
+辅助脚本没有单独安装到 PATH。在仓库外应使用完整路径：
+
+```bash
+"$KSL_ROOT/scripts/build-rootfs.sh"
+"$KSL_ROOT/scripts/smoke-test.sh" linux-6.6
+```
+
+如果以后移动或重命名 KSL 仓库，需要同步修改 `KSL_ROOT`。如果 workspace profile
+中记录的源码、输出或 rootfs 也被移动，则应更新对应的
+`config/workspaces/<name>.conf` 或重新创建 profile。
+
 ## 2. 目录布局
 
 ```text
@@ -888,4 +948,3 @@ mkdir -p poc-share
 ./bin/lab build status --workspace linux-6.6
 ./bin/lab emulate status --workspace linux-6.6
 ```
-

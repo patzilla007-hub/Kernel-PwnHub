@@ -4,6 +4,12 @@
 
 KSL 是面向 Linux kernel 漏洞复现、根因分析、补丁验证和漏洞挖掘的长期实验平台。整体命令与 Android Security Research Lab 保持一致；Android Repo/AOSP 部分替换为普通 Git 与 Linux Kbuild，并额外提供 QEMU 模拟命令。
 
+## 支持基线
+
+- 已完成端到端验证：Linux 6.6.45、x86_64、BusyBox initramfs、QEMU TCG、KASAN/KCOV 和 9p 共享；
+- 已提供构建与 QEMU 参数支持但尚未列入 1.0 完整验证基线：arm64；
+- 自动依赖安装主要面向 Debian/Ubuntu，其他发行版可按 `lab doctor` 结果手工安装。
+
 完整的安装、命令参考、QEMU/9p/GDB、CTF 研究流程和故障排查见
 [KSL 详细使用手册](docs/manual.md)。
 
@@ -31,6 +37,8 @@ lab research <list|create|status>
 ./scripts/build-go.sh
 ./bin/lab doctor
 ./bin/lab bootstrap plan
+# 如需由 Lab 安装缺失的 Debian/Ubuntu 依赖：
+# ./bin/lab bootstrap --apply
 
 ./bin/lab workspace add linux-6.6 \
   --path /data/kernel/linux-6.6 \
@@ -45,22 +53,33 @@ lab research <list|create|status>
 ./bin/lab source clone --workspace linux-6.6 --depth 1 --apply
 ./bin/lab source status --workspace linux-6.6
 
+./bin/lab build config --workspace linux-6.6
+./bin/lab build config --workspace linux-6.6 --apply
+
 ./bin/lab build --workspace linux-6.6
 ./bin/lab build --workspace linux-6.6 --jobs 16 --apply
 
 ./scripts/build-rootfs.sh
 ./scripts/smoke-test.sh linux-6.6
 
-./bin/lab emulate --workspace linux-6.6 --gdb
-./bin/lab emulate --workspace linux-6.6 --gdb --apply
+./bin/lab emulate --workspace linux-6.6 --no-network
+./bin/lab emulate --workspace linux-6.6 --no-network --apply
 
-./bin/lab research create CVE-2024-example \
+./bin/lab research create ctf-example \
   --workspace linux-6.6 \
-  --title "Example kernel vulnerability"
+  --title "Example kernel CTF challenge"
 ```
 
 配置生成与编译是两个独立阶段。先运行 `lab build config --apply` 生成并审计
 `.config`，人工核查后再运行 `lab build --apply`；编译阶段不会隐式修改配置。
+
+需要 GDB 调试时，使用以下命令启动。`--gdb` 会让 CPU 在第一条指令前暂停，需在
+另一个终端连接 `tcp::1234` 后执行 `continue`：
+
+```bash
+./bin/lab emulate --workspace linux-6.6 --no-network --gdb
+./bin/lab emulate --workspace linux-6.6 --no-network --gdb --apply
+```
 
 ## Workspace
 
@@ -176,7 +195,7 @@ lab source patch import --file fix.patch --apply
 
 ## QEMU 模拟参数
 
-`emulate --workspace` 会自动使用 profile 架构、rootfs 和 `build` 输出的 `bzImage`/`Image`。也可手工指定 `--kernel`、`--rootfs`、`--arch`、`--memory`、`--smp`、`--cpu`、`--append`、`--kvm`、`--gdb`、`--no-network`、`--forward`、`--share`、`--extra` 和 `--qemu`。
+`emulate --workspace` 会自动使用 profile 架构、rootfs 和 `build` 输出的 `bzImage`/`Image`。也可手工指定 `--kernel`、`--rootfs`、`--arch`、`--memory`、`--smp`、`--cpu`、`--append`、`--kvm`、`--gdb`、`--no-network`、`--forward`、`--share`、`--extra`、`--qemu` 和 `--config`。
 
 研究流程与建议的调试配置见 [docs/workflow.md](docs/workflow.md)。
 
@@ -191,3 +210,15 @@ output/               build、Git 和运行日志
 docs/                 流程文档
 tests/                自动化测试
 ```
+
+## 开发验证
+
+```bash
+go test ./...
+go vet ./...
+sh -n scripts/*.sh
+```
+
+## License
+
+本项目使用 [MIT License](LICENSE)。

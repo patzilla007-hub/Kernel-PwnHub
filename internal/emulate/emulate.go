@@ -1,19 +1,50 @@
 package emulate
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	buildcommand "github.com/Patzilla0o7/kernel-security-lab/internal/build"
 	"github.com/Patzilla0o7/kernel-security-lab/internal/config"
 	"github.com/Patzilla0o7/kernel-security-lab/internal/workspaces"
 )
 
+type metadata struct {
+	Workspace       string `json:"workspace"`
+	Status          string `json:"status"`
+	Started         string `json:"started"`
+	Ended           string `json:"ended"`
+	Log             string `json:"log"`
+	Kernel          string `json:"kernel"`
+	KernelSHA256    string `json:"kernel_sha256"`
+	KernelCommit    string `json:"kernel_commit,omitempty"`
+	KernelConfig    string `json:"kernel_config,omitempty"`
+	ConfigSHA256    string `json:"config_sha256,omitempty"`
+	CompilerVersion string `json:"compiler_version,omitempty"`
+	RootFS          string `json:"rootfs,omitempty"`
+	RootFSSHA256    string `json:"rootfs_sha256,omitempty"`
+	Architecture    string `json:"architecture"`
+	KernelCommand   string `json:"kernel_command_line"`
+	QEMU            string `json:"qemu"`
+	QEMUVersion     string `json:"qemu_version"`
+	Command         string `json:"command"`
+	NetworkDisabled bool   `json:"network_disabled"`
+	Share           string `json:"share,omitempty"`
+	ExitCode        int    `json:"exit_code"`
+}
+
 func Run(root string, args []string, stdout, stderr io.Writer) int {
+	if len(args) > 0 && args[0] == "status" {
+		return status(root, args[1:], stdout, stderr)
+	}
 	o, err := Parse(args)
 	if err != nil {
 		return usageError(stderr, err)
@@ -31,11 +62,132 @@ func Run(root string, args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "No VM was started. Add --apply to launch QEMU.")
 		return 0
 	}
-	cmd := exec.Command(command, qargs...)
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, stdout, stderr
-	if err := cmd.Run(); err != nil {
-		return fail(stderr, fmt.Errorf("QEMU failed: %w", err))
+	logDir := filepath.Join(root, "output", "emulate", valueOr(o.Workspace, "manual"))
+	if err := os.MkdirAll(logDir, 0755); err != nil {
+		return fail(stderr, err)
 	}
+	stamp := time.Now().Format("20060102-150405")
+	logPath := filepath.Join(logDir, stamp+"-emulate.log")
+	log, err := os.Create(logPath)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	defer log.Close()
+	started := time.Now()
+	cmd := exec.Command(command, qargs...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = io.MultiWriter(stdout, log)
+	cmd.Stderr = io.MultiWriter(stderr, log)
+	runErr := cmd.Run()
+	rec := metadata{
+		Workspace: valueOr(o.Workspace, "manual"), Status: "success",
+		Started: started.Format(time.RFC3339), Ended: time.Now().Format(time.RFC3339),
+		Log: logPath, Kernel: o.Kernel, KernelSHA256: fileSHA256(o.Kernel),
+		RootFS: o.RootFS, RootFSSHA256: fileSHA256(o.RootFS), Architecture: o.Arch,
+		KernelCommand: o.Append, QEMU: command, QEMUVersion: commandVersion(command),
+		Command: shellDisplay(command, qargs), NetworkDisabled: o.NoNetwork, Share: o.Share,
+	}
+	if o.Workspace != "" {
+		if p, err := workspaces.Current(root, o.Workspace); err == nil {
+			rec.KernelCommit = commandOutput("git", "-C", p.Path, "rev-parse", "HEAD")
+			rec.KernelConfig = filepath.Join(p.OutDir, ".config")
+			rec.ConfigSHA256 = fileSHA256(rec.KernelConfig)
+			compiler := "gcc"
+			if p.CrossCompile != "" {
+				compiler = p.CrossCompile + "gcc"
+			}
+			rec.CompilerVersion = commandOutput(compiler, "--version")
+		}
+	}
+	if runErr != nil {
+		rec.Status = "failed"
+		rec.ExitCode = exitCode(runErr)
+	}
+	if err := writeMetadata(logDir, stamp, rec); err != nil {
+		return fail(stderr, err)
+	}
+	if runErr != nil {
+		return fail(stderr, fmt.Errorf("QEMU failed: %w; log: %s", runErr, logPath))
+	}
+	fmt.Fprintf(stdout, "[ OK ] QEMU exited; log: %s\n", logPath)
+	return 0
+}
+
+func fileSHA256(path string) string {
+	if path == "" {
+		return ""
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func commandVersion(command string) string {
+	version := commandOutput(command, "--version")
+	if version == "" {
+		return "unknown"
+	}
+	return version
+}
+
+func commandOutput(command string, args ...string) string {
+	data, err := exec.Command(command, args...).Output()
+	if err != nil {
+		return ""
+	}
+	line, _, _ := strings.Cut(strings.TrimSpace(string(data)), "\n")
+	return line
+}
+
+func exitCode(err error) int {
+	if e, ok := err.(*exec.ExitError); ok {
+		return e.ExitCode()
+	}
+	return 1
+}
+
+func writeMetadata(dir, stamp string, rec metadata) error {
+	data, err := json.MarshalIndent(rec, "", "  ")
+	if err != nil {
+		return err
+	}
+	data = append(data, '\n')
+	if err := os.WriteFile(filepath.Join(dir, stamp+"-emulate.json"), data, 0644); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "latest.json"), data, 0644)
+}
+
+func status(root string, args []string, out, errout io.Writer) int {
+	workspace := ""
+	if len(args) == 2 && args[0] == "--workspace" {
+		workspace = args[1]
+	} else if len(args) != 0 {
+		return usageError(errout, fmt.Errorf("status accepts --workspace <name>"))
+	}
+	if workspace == "" {
+		p, err := workspaces.Current(root, "")
+		if err != nil {
+			return fail(errout, err)
+		}
+		workspace = p.Name
+	}
+	data, err := os.ReadFile(filepath.Join(root, "output", "emulate", workspace, "latest.json"))
+	if os.IsNotExist(err) {
+		fmt.Fprintf(out, "No emulation history for %s.\n", workspace)
+		return 0
+	}
+	if err != nil {
+		return fail(errout, err)
+	}
+	fmt.Fprint(out, string(data))
 	return 0
 }
 
@@ -105,6 +257,7 @@ func BuildCommand(o Options) (string, []string, error) {
 func mergeConfig(root string, o *Options) error {
 	if o.Workspace != "" || o.Kernel == "" {
 		if p, err := workspaces.Current(root, o.Workspace); err == nil {
+			o.Workspace = p.Name
 			if o.Kernel == "" {
 				o.Kernel = buildcommand.KernelImage(p)
 			}
@@ -163,6 +316,8 @@ func usageError(w io.Writer, err error) int { fmt.Fprintf(w, "[FAIL] %v\n", err)
 
 func Usage(w io.Writer) {
 	fmt.Fprint(w, `Usage: lab emulate [options]
+
+  lab emulate status [--workspace <name>]
 
 	--kernel <path>     bzImage/Image path (or KERNEL_IMAGE in config)
 	--workspace <name>  derive arch, kernel image and rootfs from a profile

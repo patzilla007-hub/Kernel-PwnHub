@@ -16,6 +16,7 @@ var tools = []tool{
 	{Name: "pkg-config", Package: "pkg-config"}, {Name: "OpenSSL headers", Path: "/usr/include/openssl/bio.h", Package: "libssl-dev"},
 	{Name: "libelf headers", Path: "/usr/include/libelf.h", Package: "libelf-dev"}, {Name: "pahole", Package: "dwarves"},
 	{Name: "gdb", Package: "gdb"}, {Name: "qemu-system-x86_64", Package: "qemu-system-x86"}, {Name: "cpio", Package: "cpio"}, {Name: "rsync", Package: "rsync"},
+	{Name: "busybox", Package: "busybox-static"},
 }
 
 func Run(root string, args []string, out, errout io.Writer) int {

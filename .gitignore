@@ -7,3 +7,4 @@
 /output/*
 !/output/README.md
 /research/*/artifacts/
+/poc-share/

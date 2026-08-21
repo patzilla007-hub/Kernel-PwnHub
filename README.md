@@ -41,6 +41,9 @@ lab research <list|create|status>
 ./bin/lab build --workspace linux-6.6
 ./bin/lab build --workspace linux-6.6 --jobs 16 --apply
 
+./scripts/build-rootfs.sh
+./scripts/smoke-test.sh linux-6.6
+
 ./bin/lab emulate --workspace linux-6.6 --gdb
 ./bin/lab emulate --workspace linux-6.6 --gdb --apply
 
@@ -68,6 +71,40 @@ lab research <list|create|status>
 | `--rootfs` | QEMU 默认 rootfs/initramfs |
 
 profile 保存在被 Git 忽略的 `config/workspaces/*.conf`，活动选择保存在 `.local/active-workspace`。
+
+## 最小 rootfs
+
+宿主安装静态链接的 BusyBox 后，可重复生成用于 QEMU 的最小 initramfs：
+
+```bash
+./scripts/build-rootfs.sh
+```
+
+默认输出为被 Git 忽略的 `images/rootfs.cpio.gz`。可将输出路径作为第一个参数传入，
+也可通过 `BUSYBOX=/path/to/busybox` 指定静态 BusyBox。自动启动冒烟测试使用：
+
+```bash
+./scripts/smoke-test.sh linux-6.6
+```
+
+脚本默认限制为 120 秒，可通过 `KSL_SMOKE_TIMEOUT` 调整，并将完整日志保存到
+`output/emulate/<workspace>/`。看到 `KSL_BOOT_OK` 后，虚拟机会自动关机；不添加
+`ksl.smoke=1` 时进入交互 shell。
+
+传入第二个参数可同时验证 9p 共享目录；initramfs 会自动将其挂载到 `/mnt/host`：
+
+```bash
+mkdir -p poc-share
+./scripts/smoke-test.sh linux-6.6 "$PWD/poc-share"
+```
+
+每次使用 `--apply` 启动后，Lab 会在 `output/emulate/<workspace>/` 保存完整串口日志、
+带时间戳的 JSON 元数据和 `latest.json`。元数据包含镜像 SHA-256、QEMU 版本、内核
+命令行、网络与共享设置以及退出状态。
+
+```bash
+lab emulate status --workspace linux-6.6
+```
 
 已有 workspace 可以绑定或清除 fragment：
 

@@ -98,7 +98,7 @@ Use 'lab <command> --help' for command-specific options.
 }
 
 func doctor(stdout, stderr io.Writer) int {
-	tools := []string{"git", "make", "gcc", "gdb", "qemu-system-x86_64"}
+	tools := []string{"git", "make", "gcc", "gdb", "qemu-system-x86_64", "cpio", "busybox"}
 	headers := []string{"/usr/include/openssl/bio.h", "/usr/include/libelf.h"}
 	failed := false
 	fmt.Fprintln(stdout, "Linux Kernel Security Lab Doctor")

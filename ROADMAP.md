@@ -94,6 +94,63 @@ KASAN/KCOV 和无网络 9p 共享。未来开发应保持该流程兼容且可�
 - shell completion 和更一致的子命令帮助；
 - research case schema 版本和迁移机制。
 
+## 未来生态：独立研究仓库
+
+Fuzz 和 AI 分析与 KSL 密切相关，但不纳入 KSL Core。未来采用独立仓库方案，避免
+把不同工具链、运行时、模型服务和凭据依赖加入稳定的 Lab 核心。
+
+规划中的职责关系：
+
+```text
+kernel-security-lab
+├── 管理 workspace 和 Linux source
+├── 生成 bzImage、vmlinux、.config 和 rootfs
+├── 启动 QEMU/GDB 并保存日志与元数据
+└── 管理 research case
+
+kernel-fuzz-lab
+├── 读取 KSL 构建产物和 workspace 元数据
+├── 管理 fuzz 配置、corpus、coverage 和 crash
+└── 将 crash/reproducer 归档到 KSL research case
+
+kernel-ai-analysis
+├── 只读分析源码、构建信息、crash 和运行日志
+├── 辅助调用栈归类、源码上下文整理和报告生成
+└── 将结果写入 research case 的 notes/analysis
+```
+
+### kernel-fuzz-lab 候选范围
+
+- 对接一个或多个外部 kernel fuzz 引擎；
+- 管理 fuzz 专用 Kconfig fragment 和运行配置；
+- 管理 corpus、coverage、crash、reproducer 和去重结果；
+- 记录 fuzz 工具版本、参数、输入及输出哈希；
+- 消费 KSL 已生成的内核、符号、rootfs 和 QEMU 信息；
+- 将确认后的结果导入 KSL research case。
+
+### kernel-ai-analysis 候选范围
+
+- 支持本地模型或显式配置的远程模型服务；
+- 读取 crash log、调用栈、源码上下文、patch 和实验元数据；
+- 辅助聚类、摘要、根因假设和研究报告草稿；
+- 记录模型、提示、输入范围、输出和人工复核状态；
+- 默认只读访问内核源码，不自动修改 workspace；
+- 不自动执行 PoC、共享目录程序或模型生成的命令。
+
+### 仓库间集成约定
+
+KSL 将优先提供通用、工具无关的边界，而不是内置具体引擎：
+
+- 稳定的 build/emulate JSON metadata；
+- kernel、vmlinux、`.config`、rootfs 及 SHA-256 artifact manifest；
+- 带版本的 research case schema；
+- 外部结果导入和来源记录；
+- 明确的只读输入、可写输出和权限边界；
+- 工具名称、版本、命令、时间、退出状态和 provenance 记录。
+
+只有当多个独立项目出现稳定且重复的共同需求时，才考虑在 KSL 中增加通用接口；
+不会为了单个 fuzz 引擎或模型供应商在 KSL Core 中加入专用逻辑。
+
 ## 暂不计划
 
 为了保持边界清晰，当前不计划：
@@ -103,7 +160,10 @@ KASAN/KCOV 和无网络 9p 共享。未来开发应保持该流程兼容且可�
 - 自动运行从网络或共享目录发现的程序；
 - 在 KSL Git 仓库中提交大型 kernel、rootfs 或 CTF artifacts；
 - 代替 Git 完成复杂 merge/rebase 或自动清理用户工作树；
-- 将 KSL 发展为通用虚拟机管理器或完整 Linux 发行版构建系统。
+- 将 KSL 发展为通用虚拟机管理器或完整 Linux 发行版构建系统；
+- 在 KSL Core 中内置具体 fuzz 引擎、corpus 调度或 crash 去重服务；
+- 在 KSL Core 中内置模型运行时、AI 服务 SDK、API 凭据或自动化 agent；
+- 让外部 fuzz/AI 项目直接取得不受限制的宿主文件、网络或命令执行权限。
 
 ## 新需求评估标准
 
@@ -135,4 +195,3 @@ KASAN/KCOV 和无网络 9p 共享。未来开发应保持该流程兼容且可�
 
 版本发布不应提交本机 workspace profile、内核输出、rootfs、QEMU 日志或 research
 artifacts。
-

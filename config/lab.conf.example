@@ -1,0 +1,7 @@
+# Copy to config/lab.conf. Local paths are intentionally not committed.
+KERNEL_SOURCE=/data/src/linux
+KERNEL_IMAGE=${KERNEL_SOURCE}/arch/x86/boot/bzImage
+ROOTFS_IMAGE=${KSL_ROOT}/images/rootfs.cpio.gz
+KERNEL_CONFIG_FRAGMENT=${KSL_ROOT}/config/kernel/security-research.config
+SHARE_DIR=${KSL_ROOT}/research
+# QEMU_BINARY=qemu-system-x86_64

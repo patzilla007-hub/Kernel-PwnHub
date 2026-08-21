@@ -1,0 +1,9 @@
+/bin/lab
+/config/lab.conf
+/config/workspaces/*.conf
+/.local/
+/images/*
+!/images/README.md
+/output/*
+!/output/README.md
+/research/*/artifacts/

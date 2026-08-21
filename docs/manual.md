@@ -1,8 +1,11 @@
 # KSL 详细使用手册
 
-本文档说明 Linux Kernel Security Lab（KSL）0.1.x 的完整使用方法。KSL 用于管理
+本文档说明 Linux Kernel Security Lab（KSL）1.0.0 的完整使用方法。KSL 用于管理
 Linux 内核源码、可复现配置、编译产物、QEMU 实验环境和研究记录，适合内核调试、
 CTF 题目分析、补丁验证和授权的安全研究。
+
+1.0.0 是首个稳定版本，已经完成并验证 x86_64 Kernel CTF Lab 的核心工作流。
+workspace profile 属于每台机器的本地配置，首次使用仍需按本文档创建。
 
 ## 1. 基本原则
 

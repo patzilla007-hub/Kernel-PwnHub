@@ -1,9 +1,13 @@
 # Linux Kernel Security Lab (KSL)
 
+当前稳定版本：**1.0.0**
+
 KSL 是面向 Linux kernel 漏洞复现、根因分析、补丁验证和漏洞挖掘的长期实验平台。整体命令与 Android Security Research Lab 保持一致；Android Repo/AOSP 部分替换为普通 Git 与 Linux Kbuild，并额外提供 QEMU 模拟命令。
 
 完整的安装、命令参考、QEMU/9p/GDB、CTF 研究流程和故障排查见
 [KSL 详细使用手册](docs/manual.md)。
+
+版本变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 ## 命令
 

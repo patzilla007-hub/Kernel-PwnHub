@@ -15,6 +15,8 @@ KSL 是面向 Linux kernel 漏洞复现、根因分析、补丁验证和漏洞�
 
 版本变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
+未来候选增强、版本方向和需求评估标准见 [ROADMAP.md](ROADMAP.md)。
+
 ## 命令
 
 ```text
